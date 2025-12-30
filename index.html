@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô phỏng Hầm Gió - Lực Cản Không Khí</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0a0a;
+            color: #fff;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #container {
+            width: 95vw;
+            max-width: 1400px;
+            height: 90vh;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        #canvas {
+            width: 100%;
+            height: calc(100% - 200px);
+            background: linear-gradient(180deg, #0d1117 0%, #161b22 100%);
+            border: 2px solid #30363d;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.1);
+        }
+
+        #controls {
+            background: #161b22;
+            border: 2px solid #30363d;
+            border-radius: 8px;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 25px;
+            align-items: center;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .control-group label {
+            font-size: 14px;
+            color: #8b949e;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #speedSlider {
+            width: 100%;
+            height: 6px;
+            background: #30363d;
+            outline: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        #speedSlider::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #00d4ff;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+
+        #speedSlider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #00d4ff;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+        }
+
+        #speedValue {
+            font-size: 28px;
+            font-weight: bold;
+            color: #00d4ff;
+            text-align: center;
+        }
+
+        .vehicle-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .vehicle-btn {
+            flex: 1;
+            padding: 15px;
+            background: #21262d;
+            border: 2px solid #30363d;
+            color: #8b949e;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .vehicle-btn:hover {
+            background: #30363d;
+            border-color: #00d4ff;
+        }
+
+        .vehicle-btn.active {
+            background: #00d4ff;
+            border-color: #00d4ff;
+            color: #0a0a0a;
+        }
+
+        .gauge-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #dragGauge {
+            width: 120px;
+            height: 120px;
+            position: relative;
+        }
+
+        #dragValue {
+            font-size: 32px;
+            font-weight: bold;
+            color: #ff4444;
+            text-align: center;
+        }
+
+        .gauge-label {
+            font-size: 12px;
+            color: #8b949e;
+        }
+
+        .info-box {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(22, 27, 34, 0.9);
+            border: 2px solid #30363d;
+            border-radius: 8px;
+            padding: 15px;
+            font-size: 13px;
+            line-height: 1.8;
+            max-width: 280px;
+        }
+
+        .info-box h3 {
+            color: #00d4ff;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+
+        .info-box p {
+            color: #8b949e;
+            margin-bottom: 8px;
+        }
+
+        .formula {
+            background: #0d1117;
+            padding: 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            color: #00d4ff;
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <canvas id="canvas"></canvas>
+        
+        <div id="controls">
+            <!-- Tốc độ gió -->
+            <div class="control-group">
+                <label>🌬️ Tốc độ gió</label>
+                <input type="range" id="speedSlider" min="0" max="100" value="40">
+                <div id="speedValue">40 km/h</div>
+            </div>
+
+            <!-- Loại xe -->
+            <div class="control-group">
+                <label>🚗 Loại xe</label>
+                <div class="vehicle-buttons">
+                    <button class="vehicle-btn" data-type="truck">
+                        🚚 Xe tải<br>(C<sub>d</sub>=0.8)
+                    </button>
+                    <button class="vehicle-btn active" data-type="sports">
+                        🏎️ Xe đua<br>(C<sub>d</sub>=0.3)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Đồng hồ lực cản -->
+            <div class="control-group">
+                <label>⚡ Lực cản</label>
+                <div class="gauge-container">
+                    <canvas id="dragGauge"></canvas>
+                    <div id="dragValue">0 N</div>
+                    <div class="gauge-label">Newton</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="info-box">
+        <h3>📘 Công thức Lực Cản</h3>
+        <p>F = ½ × ρ × v² × C<sub>d</sub> × A</p>
+        <div class="formula">
+            ρ = 1.225 kg/m³<br>
+            v = vận tốc (m/s)<br>
+            C<sub>d</sub> = hệ số cản<br>
+            A = diện tích mặt cắt
+        </div>
+        <p style="margin-top: 10px;">
+            💡 <strong>Quan sát:</strong> Xe đua có hình dạng thon gọn → dòng khí lướt êm → lực cản nhỏ hơn xe tải!
+        </p>
+    </div>
+
+    <script>
+        // ========================================
+        // THIẾT LẬP CANVAS
+        // ========================================
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const gaugeCanvas = document.getElementById('dragGauge');
+        const gaugeCtx = gaugeCanvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            gaugeCanvas.width = 120;
+            gaugeCanvas.height = 120;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // ========================================
+        // THÔNG SỐ VẬT LÝ
+        // ========================================
+        const AIR_DENSITY = 1.225; // kg/m³
+        const FRONTAL_AREA = 2.5; // m²
+
+        let windSpeed = 40; // km/h
+        let vehicleType = 'sports'; // 'truck' hoặc 'sports'
+        let dragCoefficient = 0.3; // C_d của xe đua
+        let dragForce = 0; // Newton
+
+        // ========================================
+        // HỆ THỐNG HẠT (PARTICLE SYSTEM)
+        // ========================================
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = -50;
+                this.y = Math.random() * canvas.height;
+                this.vx = 0;
+                this.vy = 0;
+                this.life = 1;
+                this.trail = [];
+            }
+
+            update(vehicle) {
+                // Vận tốc gió (chuyển km/h sang pixel/frame)
+                const baseSpeed = (windSpeed / 100) * 8;
+                this.vx = baseSpeed;
+
+                // Kiểm tra va chạm với xe
+                const dx = this.x - vehicle.x;
+                const dy = this.y - vehicle.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                // Nếu gần xe → tạo hiệu ứng xoáy
+                if (distance < vehicle.width * 0.8) {
+                    // Tính góc và lực đẩy
+                    const angle = Math.atan2(dy, dx);
+                    const turbulence = dragCoefficient * 2; // Xe cản nhiều → xoáy mạnh
+                    
+                    this.vx += Math.cos(angle) * turbulence;
+                    this.vy += Math.sin(angle) * turbulence;
+
+                    // Thêm nhiễu loạn
+                    this.vy += (Math.random() - 0.5) * turbulence * 0.5;
+                }
+
+                // Cập nhật vị trí
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Lưu trail (đuôi khói)
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > 15) {
+                    this.trail.shift();
+                }
+
+                // Reset nếu ra khỏi màn hình
+                if (this.x > canvas.width + 50 || this.y < -50 || this.y > canvas.height + 50) {
+                    this.reset();
+                }
+
+                // Giảm dần độ sáng
+                this.life -= 0.005;
+                if (this.life <= 0) {
+                    this.reset();
+                }
+            }
+
+            draw() {
+                // Vẽ trail
+                ctx.strokeStyle = `rgba(0, 212, 255, ${this.life * 0.3})`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i < this.trail.length; i++) {
+                    const t = this.trail[i];
+                    if (i === 0) {
+                        ctx.moveTo(t.x, t.y);
+                    } else {
+                        ctx.lineTo(t.x, t.y);
+                    }
+                }
+                ctx.stroke();
+
+                // Vẽ hạt
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.life * 0.8})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Tạo 200 hạt
+        const particles = [];
+        for (let i = 0; i < 200; i++) {
+            particles.push(new Particle());
+        }
+
+        // ========================================
+        // ĐỐI TƯỢNG XE
+        // ========================================
+        const vehicle = {
+            x: canvas.width * 0.4,
+            y: canvas.height / 2,
+            width: 150,
+            height: 60,
+            type: 'sports'
+        };
+
+        function updateVehiclePosition() {
+            vehicle.x = canvas.width * 0.4;
+            vehicle.y = canvas.height / 2;
+        }
+
+        function drawVehicle() {
+            ctx.save();
+            ctx.translate(vehicle.x, vehicle.y);
+
+            if (vehicle.type === 'truck') {
+                // Xe tải - hình hộp góc cạnh
+                ctx.fillStyle = '#ff6b6b';
+                ctx.strokeStyle = '#ff4444';
+                ctx.lineWidth = 3;
+
+                // Thân xe vuông vức
+                ctx.beginPath();
+                ctx.rect(-vehicle.width / 2, -vehicle.height / 2, vehicle.width, vehicle.height);
+                ctx.fill();
+                ctx.stroke();
+
+                // Cabin
+                ctx.fillStyle = '#ff4444';
+                ctx.fillRect(-vehicle.width / 2 + 10, -vehicle.height / 2 - 20, 40, 20);
+            } else {
+                // Xe đua - hình giọt nước aerodynamic
+                ctx.fillStyle = '#00d4ff';
+                ctx.strokeStyle = '#00a8cc';
+                ctx.lineWidth = 3;
+
+                ctx.beginPath();
+                // Mũi xe nhọn
+                ctx.moveTo(-vehicle.width / 2, 0);
+                // Đường cong trên
+                ctx.quadraticCurveTo(-vehicle.width / 4, -vehicle.height / 2, vehicle.width / 4, -vehicle.height / 2.5);
+                // Đuôi xe thon
+                ctx.quadraticCurveTo(vehicle.width / 2, -10, vehicle.width / 2, 0);
+                ctx.quadraticCurveTo(vehicle.width / 2, 10, vehicle.width / 4, vehicle.height / 2.5);
+                // Đường cong dưới
+                ctx.quadraticCurveTo(-vehicle.width / 4, vehicle.height / 2, -vehicle.width / 2, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Cánh gió
+                ctx.fillStyle = '#0088aa';
+                ctx.fillRect(vehicle.width / 2 - 20, -25, 15, 50);
+            }
+
+            // Bánh xe
+            ctx.fillStyle = '#2d3436';
+            ctx.beginPath();
+            ctx.arc(-vehicle.width / 4, vehicle.height / 2 + 5, 12, 0, Math.PI * 2);
+            ctx.arc(vehicle.width / 4, vehicle.height / 2 + 5, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // ========================================
+        // TÍNH TOÁN LỰC CẢN
+        // ========================================
+        function calculateDragForce() {
+            // Chuyển km/h sang m/s
+            const velocityMS = (windSpeed * 1000) / 3600;
+            
+            // F_drag = 0.5 × ρ × v² × C_d × A
+            dragForce = 0.5 * AIR_DENSITY * Math.pow(velocityMS, 2) * dragCoefficient * FRONTAL_AREA;
+            
+            return dragForce;
+        }
+
+        // ========================================
+        // VẼ ĐỒNG HỒ LỰC CẢN
+        // ========================================
+        function drawGauge() {
+            const centerX = gaugeCanvas.width / 2;
+            const centerY = gaugeCanvas.height / 2;
+            const radius = 45;
+
+            gaugeCtx.clearRect(0, 0, gaugeCanvas.width, gaugeCanvas.height);
+
+            // Vẽ vòng nền
+            gaugeCtx.strokeStyle = '#30363d';
+            gaugeCtx.lineWidth = 8;
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, radius, 0.75 * Math.PI, 2.25 * Math.PI);
+            gaugeCtx.stroke();
+
+            // Vẽ vòng giá trị (0-500N)
+            const maxForce = 500;
+            const forceRatio = Math.min(dragForce / maxForce, 1);
+            const endAngle = 0.75 * Math.PI + forceRatio * 1.5 * Math.PI;
+
+            const gradient = gaugeCtx.createLinearGradient(0, 0, gaugeCanvas.width, 0);
+            gradient.addColorStop(0, '#00d4ff');
+            gradient.addColorStop(0.5, '#ff6b6b');
+            gradient.addColorStop(1, '#ff4444');
+
+            gaugeCtx.strokeStyle = gradient;
+            gaugeCtx.lineWidth = 8;
+            gaugeCtx.beginPath();
+            gaugeCtx.arc(centerX, centerY, radius, 0.75 * Math.PI, endAngle);
+            gaugeCtx.stroke();
+
+            // Vẽ kim chỉ
+            gaugeCtx.save();
+            gaugeCtx.translate(centerX, centerY);
+            gaugeCtx.rotate(endAngle);
+            gaugeCtx.strokeStyle = '#fff';
+            gaugeCtx.lineWidth = 3;
+            gaugeCtx.beginPath();
+            gaugeCtx.moveTo(0, 0);
+            gaugeCtx.lineTo(radius - 5, 0);
+            gaugeCtx.stroke();
+            gaugeCtx.restore();
+
+            // Cập nhật giá trị số
+            document.getElementById('dragValue').textContent = dragForce.toFixed(1) + ' N';
+        }
+
+        // ========================================
+        // VẼ LƯỚI GRID
+        // ========================================
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(48, 54, 61, 0.5)';
+            ctx.lineWidth = 1;
+
+            // Grid ngang
+            for (let y = 0; y < canvas.height; y += 40) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // Grid dọc
+            for (let x = 0; x < canvas.width; x += 40) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+        }
+
+        // ========================================
+        // VÒNG LẶP ANIMATION
+        // ========================================
+        function animate() {
+            // Xóa canvas
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Vẽ grid
+            drawGrid();
+
+            // Cập nhật vị trí xe
+            updateVehiclePosition();
+
+            // Cập nhật và vẽ particles
+            particles.forEach(p => {
+                p.update(vehicle);
+                p.draw();
+            });
+
+            // Vẽ xe
+            drawVehicle();
+
+            // Tính lực cản
+            calculateDragForce();
+
+            // Vẽ đồng hồ
+            drawGauge();
+
+            // Vẽ vector lực cản
+            ctx.save();
+            ctx.strokeStyle = '#ff4444';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 5]);
+            ctx.beginPath();
+            ctx.moveTo(vehicle.x + vehicle.width / 2, vehicle.y);
+            const arrowLength = Math.min(dragForce * 0.5, 150);
+            ctx.lineTo(vehicle.x + vehicle.width / 2 + arrowLength, vehicle.y);
+            ctx.stroke();
+            
+            // Mũi tên
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#ff4444';
+            ctx.beginPath();
+            ctx.moveTo(vehicle.x + vehicle.width / 2 + arrowLength, vehicle.y);
+            ctx.lineTo(vehicle.x + vehicle.width / 2 + arrowLength - 10, vehicle.y - 8);
+            ctx.lineTo(vehicle.x + vehicle.width / 2 + arrowLength - 10, vehicle.y + 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Label lực
+            if (dragForce > 10) {
+                ctx.fillStyle = '#ff4444';
+                ctx.font = 'bold 14px monospace';
+                ctx.fillText(`F = ${dragForce.toFixed(1)} N`, 
+                    vehicle.x + vehicle.width / 2 + arrowLength / 2 - 30, 
+                    vehicle.y - 15);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // ========================================
+        // XỬ LÝ Sự KIỆN
+        // ========================================
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValue = document.getElementById('speedValue');
+
+        speedSlider.addEventListener('input', (e) => {
+            windSpeed = parseInt(e.target.value);
+            speedValue.textContent = windSpeed + ' km/h';
+        });
+
+        // Chọn loại xe
+        const vehicleBtns = document.querySelectorAll('.vehicle-btn');
+        vehicleBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                vehicleBtns.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                
+                vehicleType = btn.dataset.type;
+                vehicle.type = vehicleType;
+
+                if (vehicleType === 'truck') {
+                    dragCoefficient = 0.8;
+                } else {
+                    dragCoefficient = 0.3;
+                }
+            });
+        });
+
+        // ========================================
+        // KHỞI ĐỘNG
+        // ========================================
+        animate();
+    </script>
+</body>
+</html>
